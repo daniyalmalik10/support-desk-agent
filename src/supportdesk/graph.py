@@ -146,9 +146,10 @@ def build_graph(  # noqa: PLR0915 - the nodes are closures over the runner and c
         events = list(state.get("guard_events", []))
         if not isinstance(reply, AIMessage) or (events and events[-1] in {"step_limit", "budget_exhausted"}):
             return {}
-        turn = messages[state.get("turn_start", 0) :]
+        # Evidence is every tool result and customer message in the conversation, not only this
+        # turn: "your refund was approved" is true if a tool said so two messages ago.
         evidence = [
-            text_of(m.content) for m in turn if isinstance(m, HumanMessage | ToolMessage) and not _is_internal(m)
+            text_of(m.content) for m in messages if isinstance(m, HumanMessage | ToolMessage) and not _is_internal(m)
         ]
         settings = runtime.context.settings
         verdict = output.check_reply(

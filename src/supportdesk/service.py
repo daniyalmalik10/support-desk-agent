@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import sys
@@ -132,8 +133,21 @@ class SupportService:
             raise ConversationBusy("This conversation is waiting for a refund decision by the support team.")
         before = len(snapshot.values.get("messages", [])) if snapshot.values else 0
         started = time.perf_counter()
-        await self.graph.ainvoke({"messages": [HumanMessage(message)]}, config, context=self._context(customer_id, key))
+        try:
+            await self.graph.ainvoke(
+                {"messages": [HumanMessage(message)]}, config, context=self._context(customer_id, key)
+            )
+        finally:
+            await self._flush_traces()
         return await self._result(thread_id, config, before, started)
+
+    async def _flush_traces(self) -> None:
+        """Send this turn's traces before the response goes out.
+
+        Cloud Run only gives the container CPU while a request is in flight, so a background
+        exporter that waits to batch spans may never get to send them.
+        """
+        await asyncio.to_thread(self.tracer.flush)
 
     async def _result(self, thread_id: str, config: RunnableConfig, before: int, started: float) -> TurnResult:
         snapshot = await self.graph.aget_state(config)
@@ -202,11 +216,14 @@ class SupportService:
             raise StoreError(f"Refund {refund_id} is not waiting for a decision.")
         before = len(snapshot.values["messages"])
         started = time.perf_counter()
-        await self.graph.ainvoke(
-            Command(resume={"approved": approved, "reviewer": reviewer, "note": note}),
-            config,
-            context=self._context(refund.customer_id, refund.thread_id),
-        )
+        try:
+            await self.graph.ainvoke(
+                Command(resume={"approved": approved, "reviewer": reviewer, "note": note}),
+                config,
+                context=self._context(refund.customer_id, refund.thread_id),
+            )
+        finally:
+            await self._flush_traces()
         thread_id = refund.thread_id.split(":", 1)[1]
         return await self._result(thread_id, config, before, started)
 
