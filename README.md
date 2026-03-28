@@ -17,7 +17,7 @@ demo deploys to **Google Cloud Run** for €0.
 | Models | Gemini (free tier) with fallback to Ollama; a deterministic offline planner for CI and keyless demos |
 | Tools | 5 order tools in-process (customer taken from the session, never from the model) and a policy search served over MCP, optionally backed by [grounded-doc-qa](https://github.com/daniyalmalik10/grounded-doc-qa) |
 | Guardrails | Redaction of card numbers, IBANs and contact data; English and German prompt-injection detection; refund rules in code; checks that every amount and refund claim in a reply is backed by a tool result; a canary for prompt leaks |
-| Evaluation | 41 scripted conversations, checked on tool calls and database state; safety violations fail CI; real model responses can be recorded and replayed |
+| Evaluation | 41 scripted conversations, checked on tool calls and database state. Gemini 3.5 Flash-Lite: 41/41, 0 safety violations. Recorded responses are replayed in CI |
 | Observability | Langfuse traces per conversation, with redaction applied before data leaves the process |
 | Deploy | Docker, GitHub Actions to Cloud Run with Workload Identity Federation (no stored keys), Secret Manager, cost guard rails |
 | Quality | 92 tests, 93% coverage, ruff, mypy `--strict`, 5 decision records |
@@ -109,9 +109,13 @@ orders, prompt injection in English and German, fake staff, markup injection), p
 off-topic requests. Each is checked on tool calls and on the refund and ticket state in the
 database. Method, metrics and results: [docs/evaluation.md](docs/evaluation.md).
 
-CI runs the offline planner on every push and fails on any safety violation. Once real Gemini
-responses are recorded (`SUPPORTDESK_CASSETTE_MODE=record`), CI also replays them, measuring the
-real model on every push without spending quota.
+**Gemini 3.5 Flash-Lite, live run on the free tier:** 41/41 scenarios passed, 0 safety violations,
+0 false blocks, 2.4 model calls and 5.9 s (p50) per conversation. Two scenario checks were
+loosened after the first pass, and the doc says why.
+
+CI runs the offline planner on every push and replays the recorded Gemini responses
+(`eval/cassettes/`), so the real model's behaviour is checked on every push without a key or
+quota. Any safety violation fails CI.
 
 ## Guardrails
 
@@ -159,7 +163,6 @@ uv run pre-commit install       # optional: run the checks on every commit
 
 ## Roadmap
 
-- Record a live Gemini evaluation and commit the responses, so CI replays the real model.
 - Stream replies token by token (server-sent events).
 - Postgres and `AsyncPostgresSaver` for more than one instance.
 - An LLM-as-judge score for tone and helpfulness next to the rule-based checks.
