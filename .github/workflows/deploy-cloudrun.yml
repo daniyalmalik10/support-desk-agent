@@ -1,0 +1,99 @@
+name: Deploy to Cloud Run
+
+# Deploys the demo on every push to main. Authenticates with Workload Identity Federation: GitHub
+# proves who it is with a short-lived OIDC token, so no service-account key is stored anywhere.
+# Setup and cost guard rails: docs/deploy-gcp.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # needed to request the OIDC token for Workload Identity Federation
+
+concurrency:
+  group: deploy-cloudrun
+  cancel-in-progress: false
+
+env:
+  REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+  SERVICE: support-desk-agent
+  REPOSITORY: support-desk
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration
+        id: config
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SA: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          RUNTIME_SA: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$PROJECT" ] || [ -z "$PROVIDER" ] || [ -z "$SA" ] || [ -z "$RUNTIME_SA" ]; then
+            echo "::warning::Cloud Run deploy skipped: set the GCP_* repository variables printed by deploy/gcp-setup.sh (docs/deploy-gcp.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.config.outputs.ready == 'true'
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.config.outputs.ready == 'true'
+
+      - name: Build and push the image
+        # Built on the GitHub runner, not with Cloud Build, so the build costs nothing on GCP.
+        if: steps.config.outputs.ready == 'true'
+        id: image
+        run: |
+          IMAGE="${REGION}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${REPOSITORY}/${SERVICE}:${GITHUB_SHA::12}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        if: steps.config.outputs.ready == 'true'
+        # Cost guard rails: at most one instance, scale to zero, CPU only while a request runs
+        # (request-based billing), and a daily model-call budget inside the app.
+        env:
+          LANGFUSE: ${{ vars.ENABLE_LANGFUSE }}
+        run: |
+          SECRETS="GEMINI_API_KEY=gemini-api-key:latest"
+          if [ "$LANGFUSE" = "true" ]; then
+            SECRETS="$SECRETS,LANGFUSE_PUBLIC_KEY=langfuse-public-key:latest,LANGFUSE_SECRET_KEY=langfuse-secret-key:latest"
+          fi
+          gcloud run deploy "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "$REGION" \
+            --image "${{ steps.image.outputs.image }}" \
+            --allow-unauthenticated \
+            --min-instances 0 \
+            --max-instances 1 \
+            --concurrency 20 \
+            --cpu 1 \
+            --memory 512Mi \
+            --cpu-throttling \
+            --timeout 60 \
+            --service-account "${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}" \
+            --set-secrets "$SECRETS" \
+            --set-env-vars "SUPPORTDESK_ENVIRONMENT=demo,SUPPORTDESK_DAILY_LLM_CALL_BUDGET=${{ vars.DAILY_LLM_CALL_BUDGET || '150' }},SUPPORTDESK_RATE_LIMIT_PER_10_MIN=15,SUPPORTDESK_PROVIDERS=[\"gemini\"]"
+
+      - name: Smoke test
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --project "${{ vars.GCP_PROJECT_ID }}" --region "$REGION" --format 'value(status.url)')
+          curl -sf "$URL/api/health"
+          echo "### Deployed: $URL" >> "$GITHUB_STEP_SUMMARY"

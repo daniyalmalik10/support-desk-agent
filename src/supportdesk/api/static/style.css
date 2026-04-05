@@ -1,0 +1,36 @@
+:root { --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e4e7ec; --accent: #2457d6; --ok: #127a48; --warn: #b54708; --bad: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+header { padding: 20px 28px 8px; position: relative; }
+h1 { margin: 0; font-size: 22px; }
+h2 { margin: 0 0 10px; font-size: 15px; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+.badge { position: absolute; top: 22px; right: 28px; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); }
+main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; padding: 12px 28px 28px; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+aside { display: flex; flex-direction: column; gap: 16px; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+select, input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button.bad { background: var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0; }
+#log { height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #fbfcfd; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; }
+.msg.customer { align-self: flex-end; background: var(--accent); color: #fff; }
+.msg.assistant { align-self: flex-start; background: #eef1f6; }
+.msg.system { align-self: center; background: #fff4e5; color: var(--warn); font-size: 13px; }
+.msg.blocked { background: #fdecea; color: var(--bad); }
+#form { display: flex; gap: 8px; margin-top: 10px; }
+#input { flex: 1; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { background: #eef1f6; color: var(--ink); font-size: 13px; padding: 5px 10px; }
+.approval { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.approval .actions { display: flex; gap: 8px; margin-top: 8px; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; margin: 2px 4px 2px 0; background: #eef1f6; }
+.tag.guard { background: #fff4e5; color: var(--warn); }
+.tag.status-pending_approval { background: #fff4e5; color: var(--warn); }
+.tag.status-blocked { background: #fdecea; color: var(--bad); }
+.tag.status-answered { background: #e7f6ee; color: var(--ok); }
