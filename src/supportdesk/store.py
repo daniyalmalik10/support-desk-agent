@@ -206,21 +206,26 @@ class Store:
             return self._load_order(c, row)
 
     # --- returns and refunds ---------------------------------------------------------------------
-    def refunded_skus(self, order_id: str) -> set[str]:
+    def refunded_skus(self, order_id: str) -> dict[str, str]:
+        """SKUs of the order that already have a live refund, with that refund's status."""
         with self._tx() as c:
             rows = c.execute(
-                "SELECT sku FROM refunds WHERE order_id = ? AND status IN ('pending_approval', 'approved')",
+                "SELECT sku, status FROM refunds WHERE order_id = ? AND status IN ('pending_approval', 'approved')",
                 (order_id,),
             ).fetchall()
-        return {r["sku"] for r in rows}
+        return {r["sku"]: r["status"] for r in rows}
 
     def return_eligibility(self, order: Order, item: Item, *, window_days: int) -> Eligibility:
         if order.status != "delivered" or order.delivered_on is None:
             return Eligibility(False, f"Order {order.id} is {order.status}; only delivered orders can be returned.")
         if not item.returnable:
             return Eligibility(False, f"{item.name} is not returnable (see the returns policy).")
-        if item.sku in self.refunded_skus(order.id):
-            return Eligibility(False, f"A refund for {item.name} already exists on order {order.id}.")
+        existing = self.refunded_skus(order.id)
+        if item.sku in existing:
+            # The status lets the model say "already approved" truthfully (see the output guard).
+            return Eligibility(
+                False, f"A refund for {item.name} already exists on order {order.id} (status: {existing[item.sku]})."
+            )
         age = (self.today - order.delivered_on).days
         if age > window_days:
             return Eligibility(

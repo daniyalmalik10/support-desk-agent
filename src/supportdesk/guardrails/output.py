@@ -24,7 +24,7 @@ _AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _REFUND_DONE = re.compile(
-    r"\brefund\b[^.!?\n]{0,60}\b(has been|was|is now|is)\s+(approved|issued|processed|paid|sent|completed)\b"
+    r"\brefund\b[^.!?\n]{0,60}\b(has|was|is)\s+(?:now\s+|already\s+)?(?:been\s+)?(approved|issued|processed|paid|sent|completed)\b"
     r"|\b(approved|issued|processed)\b[^.!?\n]{0,20}\byour refund\b"
     r"|\bI(?:'ve| have) (refunded|issued|approved)\b",
     re.IGNORECASE,
