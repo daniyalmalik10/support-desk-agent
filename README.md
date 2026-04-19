@@ -6,6 +6,9 @@ server and hands hard cases to people. Refunds over €50 **pause the agent unti
 them**. Guardrails sit on both sides of the model, every step is traced in **Langfuse**, and the
 demo deploys to **Google Cloud Run** for €0.
 
+**Live demo:** https://support-desk-agent-4c2apjkd2a-ew.a.run.app (Gemini free tier; the shop resets when the
+service has been idle, and the demo stops answering once its daily model-call budget is used up).
+
 ![Chat on the left, the support team's approval queue on the right](docs/screenshot.png)
 <sub>Screenshot with the offline planner (no API key), showing a refund waiting for approval.</sub>
 
