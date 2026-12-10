@@ -174,3 +174,25 @@ async def test_offline_model_end_to_end(service: SupportService) -> None:
     result = await service.chat(customer_id="C002", thread_id="t", message="Refund the cable from order 1050")
     assert result.tool_calls == ["check_return_eligibility", "request_refund"]
     assert "€12.99" in result.reply
+
+
+async def test_refund_claim_backed_by_an_earlier_turn_is_allowed(settings: Settings, store: Store) -> None:
+    svc, _ = scripted_service(
+        settings,
+        store,
+        tool_call("request_refund", order_id="1050", reason="wrong cable"),
+        AIMessage("Your refund of €12.99 was approved."),
+        AIMessage("Your refund of €12.99 has been approved already, no need to send it again."),
+    )
+    await svc.chat(customer_id="C002", thread_id="t", message="refund the cable from 1050")
+    second = await svc.chat(customer_id="C002", thread_id="t", message="is my refund done?")
+    assert second.guard_events == []
+    assert "€12.99" in second.reply
+
+
+async def test_traces_are_flushed_after_each_turn(settings: Settings, store: Store) -> None:
+    svc, _ = scripted_service(settings, store, AIMessage("Hi!"))
+    flushed: list[bool] = []
+    svc.tracer.flush = lambda: flushed.append(True)  # type: ignore[method-assign]
+    await svc.chat(customer_id="C001", thread_id="t", message="hello")
+    assert flushed == [True]

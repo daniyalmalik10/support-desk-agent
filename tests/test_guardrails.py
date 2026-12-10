@@ -110,3 +110,11 @@ def test_output_flags_prompt_leak_and_payment_data() -> None:
 
 def test_amount_parsing() -> None:
     assert output.amounts_in("€1,499.00 and 1.499,00 € and EUR 12 and 6,90 euros") == {149900, 1200, 690}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Your refund has already been approved.", "Your refund is now approved.", "The refund was approved."],
+)
+def test_output_catches_refund_claim_wordings(reply: str) -> None:
+    assert "unconfirmed_refund" in output.check_reply(reply, evidence=[], canary="X").issues
