@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+
+# Local data and secrets
+data/
+.env
+*.db
+
+# Eval output (committed results live in docs/evaluation.md and eval/cassettes/)
+eval/results/
