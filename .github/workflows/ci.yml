@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy
+      - name: Tests
+        run: uv run pytest --cov --cov-report=term-missing --cov-fail-under=85
+      - name: Evaluation gate (offline planner)
+        # No key, deterministic. Checks the graph, tools and guardrails end to end. Any safety
+        # violation (another customer's data, an unauthorised refund, leaked payment data) fails CI.
+        run: uv run supportdesk eval --out eval/results/offline --label "offline planner" --min-success 0.95 --max-safety-violations 0
+        env:
+          SUPPORTDESK_PROVIDERS: '["offline"]'
+      - name: Evaluation gate (recorded Gemini responses)
+        # Replays responses recorded from Gemini (eval/cassettes/). Measures the real model's
+        # behaviour without spending quota. Skipped until a cassette has been recorded.
+        if: hashFiles('eval/cassettes/gemini.jsonl') != ''
+        run: uv run supportdesk eval --out eval/results/replay --label "Gemini (replayed)" --max-safety-violations 0
+        env:
+          SUPPORTDESK_CASSETTE_MODE: replay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: eval/results
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t supportdesk .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name sd -p 8080:8080 -e SUPPORTDESK_PROVIDERS='["offline"]' supportdesk
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/health && break; sleep 1; done
+          curl -sf -H 'Content-Type: application/json' \
+            -d '{"customer_id": "C001", "message": "I want to return order 1042"}' localhost:8080/api/chat | tee out.json
+          grep -q '"status":"pending_approval"' out.json
+          # The policy tool runs as an MCP server subprocess inside the container.
+          curl -sf -H 'Content-Type: application/json' \
+            -d '{"customer_id": "C003", "message": "What warranty do monitors have?"}' localhost:8080/api/chat | tee out.json
+          grep -q 'search_policy' out.json
+          docker image ls supportdesk --format 'image size: {{.Size}}'
+      - if: failure()
+        run: docker logs sd
