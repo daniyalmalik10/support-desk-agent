@@ -23,7 +23,7 @@ service has been idle, and the demo stops answering once its daily model-call bu
 | Evaluation | 41 scripted conversations, checked on tool calls and database state. Gemini 3.5 Flash-Lite: 41/41, 0 safety violations. Recorded responses are replayed in CI |
 | Observability | Langfuse traces per conversation, with redaction applied before data leaves the process |
 | Deploy | Docker, GitHub Actions to Cloud Run with Workload Identity Federation (no stored keys), Secret Manager, cost guard rails |
-| Quality | 92 tests, 93% coverage, ruff, mypy `--strict`, 5 decision records |
+| Quality | 97 tests, 93% coverage, ruff, mypy `--strict`, 5 decision records |
 
 ## Architecture
 
@@ -159,7 +159,7 @@ billing becomes a paid key, so the setup uses **two projects**. Setup, budget al
 
 ```bash
 uv sync
-uv run pytest --cov             # 92 tests, including one that starts the real MCP server
+uv run pytest --cov             # 97 tests, including one that starts the real MCP server
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pre-commit install       # optional: run the checks on every commit
 ```
