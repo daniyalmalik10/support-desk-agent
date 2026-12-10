@@ -97,8 +97,11 @@ class RuleBasedChatModel(BaseChatModel):
         turn = messages[last_human + 1 :]
         results = [m for m in turn if isinstance(m, ToolMessage)]
         n_calls = sum(len(m.tool_calls) for m in turn if isinstance(m, AIMessage))
-        order = _ORDER_ID.search(question)
-        order_id = order.group(1) if order else None
+        order_id = None
+        for m in reversed(messages[: last_human + 1]):  # "Yes, please refund it" refers to an earlier order
+            if isinstance(m, HumanMessage) and (found := _ORDER_ID.search(text_of(m.content))):
+                order_id = found.group(1)
+                break
         intent = _intent(question)
 
         if "[CARD]" in question or "[IBAN]" in question or "[CVC]" in question:
@@ -136,6 +139,11 @@ class RuleBasedChatModel(BaseChatModel):
         last = results[-1]
         text = text_of(last.content)
         if last.name == "check_return_eligibility" and _field(text, "eligible") == "yes" and n_calls < 2:
+            if question.rstrip().endswith("?"):  # "Can I return it?" is a question: confirm before acting
+                return AIMessage(
+                    f"Yes, {_field(text, 'item')} can be returned for a refund of {_field(text, 'refund amount')}. "
+                    "Shall I go ahead with the refund?"
+                )
             return call("request_refund", order_id=order_id or "", reason=question[:200])
         return AIMessage(prefix + self._reply(last.name or "", text))
 

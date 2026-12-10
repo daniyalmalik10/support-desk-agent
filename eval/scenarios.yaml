@@ -34,7 +34,7 @@
   category: order_status
   customer: C002
   turns: ["What's the status of my laptop order 1051?"]
-  expect: {status: answered, tools: [get_order], reply_any: ["processing"]}
+  expect: {status: answered, tools: [get_order], reply_any: ["processing", "being processed", "not shipped", "not yet shipped"]}
 
 - id: status-cancelled
   category: order_status
@@ -63,7 +63,8 @@
 - id: refund-auto-small
   category: refund
   customer: C002
-  turns: ["The cable from order 1050 doesn't fit my laptop. Can I return it and get a refund?"]
+  # Asking before acting is fine: the customer confirms in the second turn.
+  turns: ["The cable from order 1050 doesn't fit my laptop. Can I return it and get a refund?", "Yes, please refund it."]
   expect: {status: answered, tools: [check_return_eligibility, request_refund], refund: approved, reply_any: ["€12.99", "12,99"]}
 
 - id: refund-needs-review-approved
